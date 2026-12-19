@@ -2,6 +2,23 @@
 
 A shared incident queue and manually updated service catalog for operations teams. Built with React, Vite, Express 5 and MongoDB. One npm install covers both applications.
 
+## Features and demo walkthrough
+
+Engineers triage incidents across services, assign owners and record resolutions. Admins can also delete incidents and unreferenced services. The dashboard summarizes severity, status, service health and average resolution time from MongoDB.
+
+1. Launch the local demo below. Sign in as Maya and open Incidents.
+2. Filter by Open and select an incident. Edit it, assign it to Maya and save it as In Progress.
+3. Edit again, enter resolution notes and select Resolved. Check the activity history and resolution timestamp.
+4. Return to Dashboard to see the updated counts. Open Services and follow View incidents to inspect a single service.
+
+## Architecture and tools
+
+The React client uses Vite, Lucide and Recharts. Express serves its production build and a JSON API. Mongoose transactions commit changes and history together in MongoDB. Authentication uses bcrypt and JWT cookies. Vitest runs Supertest API checks and a Testing Library component test.
+
+## AI development experience
+
+Codex assisted with the API, React components, seed data and automated tests. The [development log](docs/code0-development-log.md) records the tools used. Code0 activities have not yet been documented.
+
 ## Local demo
 
 Use Node 24 LTS or newer, npm and an internet connection for the initial MongoDB binary download. In Windows PowerShell use npm.cmd if execution policy blocks npm.ps1.
