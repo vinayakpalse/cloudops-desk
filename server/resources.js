@@ -164,7 +164,7 @@ export function resources(api) {
                   }
                   if ((data.status || item.status) === "Resolved")
                     check(
-                      data.notes ?? item.notes,
+                      (data.notes ?? item.notes)?.trim(),
                       400,
                       "Add resolution notes",
                     );

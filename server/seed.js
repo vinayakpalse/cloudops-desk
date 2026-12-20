@@ -2,18 +2,19 @@ import bcrypt from "bcrypt";
 import mongoose from "mongoose";
 import { User, Service, Incident, ActivityLog } from "./models.js";
 export async function seed(password) {
-  if (!password || password.length < 10 || Buffer.byteLength(password) > 72)
+  if (!password?.trim() || password.length < 10 || Buffer.byteLength(password) > 72)
     throw Error("Set DEMO_PASSWORD (10 characters to 72 bytes)");
-  const hash = await bcrypt.hash(password, 12);
+  const names = ["Alex Morgan", "Maya Patel", "Noah Kim", "Sara Chen"];
+  const hashes = await Promise.all(names.map(() => bcrypt.hash(password, 12)));
   await mongoose.connection.transaction(async (session) => {
     if (await User.exists({ email: "admin@desk.test" }).session(session))
       return;
     const users = await User.create(
-      ["Alex Morgan", "Maya Patel", "Noah Kim", "Sara Chen"].map((name, i) => ({
+      names.map((name, i) => ({
         name,
         email: ["admin", "maya", "noah", "sara"][i] + "@desk.test",
         role: i ? "Engineer" : "Admin",
-        hash,
+        hash: hashes[i],
       })),
       { session, ordered: true },
     );

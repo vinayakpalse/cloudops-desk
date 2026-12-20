@@ -34,6 +34,9 @@ export const Service = define("Service", {
   status: choice(["Operational", "Degraded", "Outage"]),
   links: { type: Number, default: 0 },
 });
+function isResolved() {
+  return this.status === "Resolved";
+}
 export const Incident = define("Incident", {
   code: { ...required, unique: true },
   title: required,
@@ -43,8 +46,20 @@ export const Incident = define("Incident", {
   service: ref("Service"),
   reporter: ref("User"),
   assignee: ref("User", false),
-  notes: { type: String, default: "", maxlength: 3000 },
-  resolvedAt: Date,
+  notes: {
+    type: String,
+    default: "",
+    trim: true,
+    maxlength: 3000,
+    required: isResolved,
+  },
+  resolvedAt: {
+    type: Date,
+    required: isResolved,
+    validate(value) {
+      return value == null || isResolved.call(this);
+    },
+  },
 });
 export const ActivityLog = define("ActivityLog", {
   resource: { type: Schema.Types.ObjectId, index: true, required: true },

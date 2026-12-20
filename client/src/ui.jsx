@@ -1,5 +1,5 @@
 import React from "react";
-import { PieChart, Pie, Cell } from "recharts";
+import { PieChart, Pie } from "recharts";
 import {
   Layers,
   TriangleAlert,
@@ -28,7 +28,7 @@ export function Feed({ logs }) {
           <b>{l.label}</b>
           <div>{l.action}</div>
           <small>
-            {l.user.name} · {date(l.createdAt)}
+            {l.user?.name ?? "Unknown user"} · {date(l.createdAt)}
           </small>
         </div>
       ))}
@@ -45,7 +45,7 @@ function Distribution({ title, values, counts, colors }) {
     <section>
       <h2>{title}</h2>
       <div className="chart">
-        <PieChart width={144} height={144}>
+        <PieChart width={144} height={144} accessibilityLayer={false} aria-hidden="true">
           <Pie
             data={data}
             dataKey="value"
@@ -69,6 +69,19 @@ function Distribution({ title, values, counts, colors }) {
   );
 }
 const sum = (obj) => Object.values(obj).reduce((a, b) => a + b, 0);
+function duration(ms) {
+  if (ms == null) return "—";
+  if (ms > 0 && ms < 60000) return "<1 min";
+  return Math.round(ms / 60000) + " min";
+}
+
+export function incidentQuery(form) {
+  const params = new URLSearchParams();
+  for (const [name, value] of new FormData(form)) {
+    if (value.trim()) params.set(name, value.trim());
+  }
+  return params.toString();
+}
 export function Dashboard({
   metrics: { status, severity, services, averageMs },
   logs,
@@ -98,7 +111,7 @@ export function Dashboard({
           [
             Clock3,
             "Avg. resolution",
-            averageMs === null ? "—" : Math.round(averageMs / 60000) + " min",
+            duration(averageMs),
             "Resolved incidents",
             "incidents?status=Resolved",
           ],
@@ -188,13 +201,28 @@ export function Editor({
   busy,
 }) {
   const current = item.status;
+  const [status, setStatus] = React.useState(current);
   const next = {
     Open: ["In Progress"],
     "In Progress": ["Resolved", "Open"],
     Resolved: ["Open"],
   };
   return (
-    <form onSubmit={submit}>
+    <form
+      aria-busy={busy}
+      onInput={(event) => event.target.setCustomValidity("")}
+      onSubmit={(event) => {
+        for (const field of event.currentTarget.elements) {
+          if (field.required && !field.value.trim()) {
+            event.preventDefault();
+            field.setCustomValidity("Enter a value other than spaces.");
+            field.reportValidity();
+            return;
+          }
+        }
+        submit(event);
+      }}
+    >
       <Field
         name={ticket ? "title" : "name"}
         label={ticket ? "Incident title" : "Service name"}
@@ -211,7 +239,7 @@ export function Editor({
           <Field
             name="service"
             label="Affected service"
-            options={services}
+            options={choices(services, "Select a service")}
             value={item.service}
           />
           <Field
@@ -233,12 +261,17 @@ export function Editor({
                 name="status"
                 label="Status"
                 options={[current, ...next[current]]}
+                value={current}
+                onChange={(event) => {
+                  event.target.form.elements.notes.setCustomValidity("");
+                  setStatus(event.target.value);
+                }}
               />
               <Field
                 name="notes"
                 label="Resolution notes (required to resolve)"
                 area
-                optional
+                optional={status !== "Resolved"}
                 value={item.notes}
               />
             </>
@@ -261,7 +294,9 @@ export function Editor({
           />
         </>
       )}
-      <button disabled={busy}>Save {ticket ? "incident" : "service"}</button>
+      <button disabled={busy}>
+        {busy ? "Saving…" : ticket ? "Save incident" : "Save service"}
+      </button>
       <a
         href={
           item._id

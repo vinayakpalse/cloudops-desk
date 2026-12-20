@@ -55,6 +55,11 @@ export function build(secret) {
   api.use((req, res) => res.status(404).json({ error: "Unknown endpoint" }));
   app.use(express.static("client/dist"));
   app.use((e, req, res, next) => {
+    if (res.headersSent) return next(e);
+    if (e.type === "entity.too.large")
+      return res.status(413).json({ error: "JSON body exceeds 32 KB" });
+    if (e.status === 415)
+      return res.status(415).json({ error: "Unsupported request encoding" });
     if (e instanceof ZodError) {
       const issue = e.issues[0];
       return res
@@ -62,16 +67,16 @@ export function build(secret) {
         .json({ error: issue.path.join(".") + " " + issue.message });
     }
     if (e.code === 11000)
-      return res.status(409).json({ error: "Email or name already exists" });
+      return res.status(409).json({
+        error: e.keyPattern?.code
+          ? "Incident code already exists. Retry creation."
+          : "Email or name already exists",
+      });
+    if (e instanceof mongoose.Error.VersionError)
+      return res.status(409).json({ error: "Record changed. Refresh and retry." });
     if (e.name === "ValidationError" || e.type === "entity.parse.failed")
       return res.status(400).json({ error: "Invalid input" });
-    res
-      .status(e.status || 500)
-      .json({
-        error:
-          e.publicMessage ||
-          "Request failed. Check database availability and replica set configuration.",
-      });
+    res.status(e.status || 500).json({ error: e.publicMessage || "Request failed" });
   });
   return app;
 }

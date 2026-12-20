@@ -13,11 +13,13 @@ Engineers triage incidents across services, assign owners and record resolutions
 
 ## Architecture and tools
 
-The React client uses Vite, Lucide and Recharts. Express serves its production build and a JSON API. Mongoose transactions commit changes and history together in MongoDB. Authentication uses bcrypt and JWT cookies. Vitest runs Supertest API checks and a Testing Library component test.
+The React client uses Vite, Lucide and Recharts. Express serves its production build and a JSON API. Mongoose transactions commit changes and history together in MongoDB. Authentication uses bcrypt and JWT cookies. Vitest runs Supertest API checks and Testing Library component tests.
 
-## AI development experience
+## AI Development Experience
 
-Codex assisted with the API, React components, seed data and automated tests. The [development log](docs/code0-development-log.md) records the tools used. Code0 activities have not yet been documented.
+Codex assisted with the initial API, React components, seed data and automated tests. A later session used **Code0 in VS Code with the Codex CLI provider** to review authentication, MongoDB and Express behavior, the React frontend and automated test coverage.
+
+The [Code0 development log](docs/code0-development-log.md) records what changed, how each change was checked and what remains unverified. The final local run passed all 15 tests and the production build. The [earlier verification report](docs/testing-report.md) describes the original two-test baseline.
 
 ## Local demo
 
@@ -49,7 +51,20 @@ mongod --dbpath mongo-data --replSet rs0 --bind_ip 127.0.0.1
 mongosh --eval "rs.initiate()"
 ```
 
-Set DEMO_PASSWORD for optional development fixtures. Run npm run seed once on a dedicated development database. It adds four accounts, six services and twelve incidents in one transaction. It skips if admin@desk.test exists and never clears data. Public registration always creates engineers. For a real admin, promote a verified registered account with a trusted database operator using the users collection, setting role to Admin.
+Set DEMO_PASSWORD for optional development fixtures. Run npm run seed once on a dedicated development database. It adds four accounts, six services and twelve incidents in one transaction. It skips if admin@desk.test exists and never clears data. Existing fixture hashes stay unchanged.
+
+Public registration always creates engineers. New passwords must contain a non-whitespace character, be at least 10 characters long and fit within 72 UTF-8 bytes. Existing passwords are checked exactly as entered.
+
+Only a trusted database operator should promote a verified account. For every promotion or demotion, update the role and increment the session version in one operation. In mongosh, replace the placeholder with the verified account ID and use `Engineer` for a demotion.
+
+```js
+db.users.updateOne(
+  { _id: ObjectId("<verified account ID>") },
+  { $set: { role: "Admin" }, $inc: { version: 1 } }
+)
+```
+
+Check that exactly one record matched. The version increment keeps older sessions invalid even if the role later changes back. Users must sign in again after a role change and once when upgrading from cookies without a role.
 
 ```sh
 npm run dev

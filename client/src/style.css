@@ -17,6 +17,7 @@ a:hover {
   text-decoration: underline;
 }
 aside {
+  overflow-y: auto;
   position: fixed;
   inset: 0 auto 0 0;
   width: 224px;
@@ -264,6 +265,20 @@ form button {
 .table {
   overflow: auto;
 }
+:focus-visible {
+  outline: 3px solid #3154c6;
+  outline-offset: 2px;
+}
+aside :focus-visible {
+  outline-color: #a7ccff;
+}
+.loading {
+  background: #e8efff;
+  color: #294fb6;
+}
+textarea {
+  resize: vertical;
+}
 table {
   width: 100%;
   text-align: left;
@@ -336,6 +351,23 @@ p {
   }
 }
 @media (max-width: 540px) {
+  form {
+    padding: 16px;
+  }
+  input, select, textarea {
+    font-size: 16px;
+  }
+  aside a, aside button, .filters a, .table .row a {
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+  }
+  .filters label {
+    flex: 1 1 42%;
+  }
+  .filters label:first-child {
+    flex-basis: 100%;
+  }
   .card,
   section {
     padding: 12px;
@@ -361,5 +393,10 @@ p {
   }
   header {
     flex-wrap: wrap;
+  }
+}
+@media (max-width: 370px) {
+  .cards {
+    grid-template-columns: minmax(0, 1fr);
   }
 }

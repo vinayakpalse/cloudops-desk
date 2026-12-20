@@ -16,6 +16,7 @@ import {
   Feed,
   Field,
   Editor,
+  incidentQuery,
   choices,
   levels,
   states,
@@ -29,8 +30,13 @@ async function api(path, method = "GET", data) {
     body: JSON.stringify(data),
   });
   if (r.status === 204) return;
-  const body = await r.json();
-  if (!r.ok) throw Object.assign(Error(body.error), { status: r.status });
+  const body = await r.json().catch(() => null);
+  if (!r.ok || !body) {
+    const message = typeof body?.error === "string"
+      ? body.error
+      : r.ok ? "Unexpected response from the server." : `Request failed (${r.status}).`;
+    throw Object.assign(Error(message), { status: r.status });
+  }
   return body;
 }
 const nav = {
@@ -95,16 +101,18 @@ function App() {
     fail("");
     async function load() {
       if (page === "dashboard")
-        return { metrics: await api("dashboard"), logs: await api("activity") };
+        return Promise.all([api("dashboard"), api("activity")])
+          .then(([metrics, logs]) => ({ metrics, logs }));
       if (page === "profile") return {};
-      const services = await api("services"),
-        engineers = ticket ? await api("engineers") : [];
+      const [services, engineers] = await Promise.all([
+        api("services"), ticket ? api("engineers") : [],
+      ]);
       if (id && !creating)
         return {
           services,
           engineers,
           item: await api(page + "/" + id),
-          logs: await api("activity?resource=" + id),
+          logs: editing ? [] : await api("activity?resource=" + id),
         };
       return {
         services,
@@ -162,7 +170,7 @@ function App() {
   ) : notice ? (
     <p role="status">{notice}</p>
   ) : null;
-  if (user === undefined) return <main>Loading…</main>;
+  if (user === undefined) return <main role="status">Loading…</main>;
   if (!user)
     return (
       <div className="auth">
@@ -177,7 +185,7 @@ function App() {
             type="password"
             label="Password (10+ characters)"
           />
-          <button disabled={busy}>{register ? "Register" : "Sign in"}</button>
+          <button disabled={busy}>{busy ? "Please wait…" : register ? "Register" : "Sign in"}</button>
           <a href={register ? "#login" : "#register"}>
             {register ? "Sign in" : "Create account"}
           </a>
@@ -187,10 +195,16 @@ function App() {
   if (!Object.hasOwn(nav, page)) return null;
   const noun = ticket ? "incident" : "service";
   function content() {
-    if (data?.route !== route) return error ? null : "Loading…";
+    if (data?.route !== route) return error ? (
+      <div className="row">
+        <button onClick={() => reload(refresh + 1)}>Retry</button>
+        {ticket && !id && query && <a href="#incidents">Reset filters</a>}
+      </div>
+    ) : <p role="status" className="loading">Loading {nav[page][0]}…</p>;
     const { services, engineers, item, logs, items, total } = data;
     const lookup = (list, key) =>
-      list.find((x) => x._id === key)?.name || "Unassigned";
+      list.find((x) => x._id === key)?.name ||
+      (list === services ? "Unknown service" : key ? "Unknown engineer" : "Unassigned");
     if (page === "dashboard") return <Dashboard {...data} />;
     if (page === "profile")
       return (
@@ -239,7 +253,7 @@ function App() {
                   </a>
                 </p>
                 <p>
-                  Reported by {item.reporter.name} · Assigned to{" "}
+                  Reported by {item.reporter?.name ?? "Unknown user"} · Assigned to{" "}
                   {lookup(engineers, item.assignee)}
                 </p>
                 <p>Resolution notes · {item.notes || "None"}</p>
@@ -286,11 +300,7 @@ function App() {
           className="filters"
           onSubmit={(e) => {
             e.preventDefault();
-            location.hash =
-              "incidents?" +
-              new URLSearchParams(
-                [...new FormData(e.target)].filter(([, v]) => v),
-              );
+            location.hash = "incidents?" + incidentQuery(e.currentTarget);
           }}
         >
           <Field name="q" label="Search" optional value={params.q} />
@@ -320,11 +330,13 @@ function App() {
             />
           ))}
           <button>Apply</button>
-          <a href="#incidents">Reset</a>
+          <a href="#incidents" onClick={(e) => e.currentTarget.closest("form").reset()}>
+            Reset
+          </a>
         </form>
-        <section className="table">
+        <section className="table" aria-label="Incident results" tabIndex={0}>
           {items.length ? (
-            <table>
+            <table aria-label="Incidents">
               <thead>
                 <tr>
                   {[
@@ -335,7 +347,7 @@ function App() {
                     "Engineer",
                     "Updated",
                   ].map((h) => (
-                    <th key={h}>{h}</th>
+                    <th scope="col" key={h}>{h}</th>
                   ))}
                 </tr>
               </thead>
@@ -374,12 +386,13 @@ function App() {
   }
   return (
     <>
-      <aside>
+      <aside role="navigation" aria-label="Workspace">
         {brand}
         {Object.entries(nav).map(([key, [label, Icon]]) => (
           <a
             key={key}
             className={page === key ? "active" : ""}
+            aria-current={page === key ? "page" : undefined}
             href={"#" + key}
           >
             <Icon size={18} />
@@ -403,12 +416,13 @@ function App() {
             {editing
               ? (creating ? "New " : "Edit ") + noun
               : id
-                ? data?.item?.code || "Service details"
+                ? ticket ? data?.item?.code || "Incident details" : "Service details"
                 : nav[page][0]}
           </h1>
           <button
             className="light"
             aria-label="Refresh"
+            disabled={busy || (!error && data?.route !== route)}
             onClick={() => reload(refresh + 1)}
           >
             <RefreshCw size={17} />

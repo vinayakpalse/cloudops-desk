@@ -14,6 +14,17 @@ const credentials = z.strictObject({
     .min(10)
     .refine((s) => Buffer.byteLength(s) <= 72, "Maximum 72 password bytes"),
 });
+const registration = credentials.extend({
+  name: z.string().trim().min(1).max(70),
+  password: credentials.shape.password.regex(/\S/, "Password cannot be blank"),
+});
+const sessionClaims = z.strictObject({
+  sub: z.string().regex(/^[a-f0-9]{24}$/),
+  v: z.number().int().nonnegative(),
+  role: z.enum(["Engineer", "Admin"]),
+  iat: z.number().int().nonnegative(),
+  exp: z.number().int().positive(),
+});
 const profile = ({ name, email, role, _id }) => ({ name, email, role, _id });
 export function auth(router, secret) {
   if (!secret || secret.length < 32)
@@ -35,9 +46,7 @@ export function auth(router, secret) {
   for (const register of [true, false])
     router.post(register ? "/register" : "/login", async (req, res) => {
       const { name, email, password } = (
-        register
-          ? credentials.extend({ name: z.string().trim().min(1).max(70) })
-          : credentials
+        register ? registration : credentials
       ).parse(req.body);
       const user = register
         ? await User.create({
@@ -54,7 +63,8 @@ export function auth(router, secret) {
       res
         .cookie(
           "session",
-          jwt.sign({ sub: user.id, v: user.version }, secret, {
+          jwt.sign({ sub: user.id, v: user.version, role: user.role }, secret, {
+            algorithm: "HS256",
             expiresIn: "8h",
           }),
           { ...options, maxAge: 28800000 },
@@ -65,13 +75,17 @@ export function auth(router, secret) {
   router.use(async (req, res, next) => {
     let token;
     try {
-      token = jwt.verify(req.cookies.session, secret, {
-        algorithms: ["HS256"],
-      });
+      token = sessionClaims.parse(
+        jwt.verify(req.cookies.session, secret, { algorithms: ["HS256"] }),
+      );
     } catch {
       return res.status(401).json({ error: "Please sign in again" });
     }
-    req.user = await User.findOne({ _id: token.sub, version: token.v });
+    req.user = await User.findOne({
+      _id: token.sub,
+      version: token.v,
+      role: token.role,
+    });
     check(req.user, 401, "Session expired");
     next();
   });
